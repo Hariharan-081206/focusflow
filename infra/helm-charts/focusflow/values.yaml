@@ -1,0 +1,18 @@
+replicaCount: 2
+
+image:
+  backend:
+    repository: registry.gitlab.com/harivisu06/focusflow/backend
+    tag: latest
+  frontend:
+    repository: registry.gitlab.com/harivisu06/focusflow/frontend
+    tag: latest
+
+service:
+  backend:
+    port: 5000
+  frontend:
+    port: 80
+
+ingress:
+  enabled: false

@@ -1,0 +1,7 @@
+
+export const DEFAULTS = {
+  FOCUS_MIN: 30,
+  SHORT_BREAK_MIN: 5,
+  LONG_BREAK_MIN: 15,
+  LONG_BREAK_INTERVAL: 5
+};

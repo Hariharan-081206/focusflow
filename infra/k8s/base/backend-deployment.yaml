@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: focusflow-backend
+  labels:
+    app: focusflow-backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: focusflow-backend
+  template:
+    metadata:
+      labels:
+        app: focusflow-backend
+    spec:
+      containers:
+        - name: backend
+          image: registry.gitlab.com/harivisu06/focusflow/backend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5000
+          env:
+            - name: MONGO_URI
+              valueFrom:
+                secretKeyRef:
+                  name: focusflow-secrets
+                  key: MONGO_URI
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: focusflow-secrets
+                  key: REDIS_URL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: focusflow-backend
+spec:
+  selector:
+    app: focusflow-backend
+  ports:
+    - port: 5000
+      targetPort: 5000

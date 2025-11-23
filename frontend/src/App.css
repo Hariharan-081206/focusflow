@@ -1,0 +1,8 @@
+/* App specific styles */
+.card {
+  @apply bg-white dark:bg-slate-800 rounded-xl border border-slate-100 dark:border-slate-700 p-6 shadow-sm transition-all duration-200;
+}
+
+.card:hover {
+  @apply shadow-md border-blue-100 dark:border-slate-600;
+}

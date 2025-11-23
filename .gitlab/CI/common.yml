@@ -1,0 +1,12 @@
+# common variables and default job config
+variables:
+  REGISTRY: $CI_REGISTRY
+  IMAGE: $CI_REGISTRY_IMAGE
+  DOCKER_DRIVER: overlay2
+  NODE_ENV: test
+
+.default_job: &default_job
+  image: node:20
+  before_script:
+    - node -v
+    - npm -v

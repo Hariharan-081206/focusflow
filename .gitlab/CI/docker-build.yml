@@ -1,0 +1,30 @@
+# Builds docker images and pushes to registry
+.container_build_template: &container_build_template
+  image: docker:24
+  services:
+    - docker:24-dind
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin $CI_REGISTRY
+
+container_build:
+  <<: *container_build_template
+  stage: container_build
+  script:
+    - docker build -t $IMAGE/backend:$CI_COMMIT_SHA -f backend/Dockerfile ./backend
+    - docker build -t $IMAGE/frontend:$CI_COMMIT_SHA -f frontend/Dockerfile ./frontend
+    - docker push $IMAGE/backend:$CI_COMMIT_SHA
+    - docker push $IMAGE/frontend:$CI_COMMIT_SHA
+  only:
+    - branches
+    - merge_requests
+
+deploy_production:
+  <<: *container_build_template
+  stage: deploy
+  script:
+    - echo "Protected deploy job. Implement your deploy commands here (kubectl/helm etc)."
+  when: manual
+  only:
+    - main

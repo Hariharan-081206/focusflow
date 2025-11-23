@@ -1,0 +1,235 @@
+########################################
+# .gitlab-ci.yml for FocusFlow (complete + safe)
+# - Builds backend & frontend
+# - Pushes Docker images to GitLab registry
+# - Includes disabled deploy job (ENABLE_DEPLOY required)
+#
+# REQUIRED CI/CD Variables (to enable deployment later):
+# - ENABLE_DEPLOY=true (protected)
+# - SSH_PRIVATE_KEY
+# - SSH_KNOWN_HOSTS
+# - SSH_USER
+# - SSH_HOST
+# - SSH_PORT (optional)
+# - DEPLOY_DIR (optional)
+########################################
+
+stages:
+  - prepare
+  - lint
+  - test
+  - build
+  - container_build
+  - review
+  - deploy
+
+variables:
+  CI_PROJECT_REGISTRY: "registry.gitlab.com"
+  CI_REGISTRY: "registry.gitlab.com"
+  CI_REGISTRY_IMAGE: "registry.gitlab.com/harivisu06/focusflow1"
+  NPM_CONFIG_LOGLEVEL: warn
+  NODE_ENV: test
+
+# ───────────────────────────────────────────────
+# Prepare
+# ───────────────────────────────────────────────
+prepare-backend:
+  image: node:20
+  stage: prepare
+  script:
+    - cd backend
+    - npm ci
+  artifacts:
+    paths:
+      - backend/node_modules/
+    expire_in: 1h
+  only:
+    - branches
+    - merge_requests
+
+prepare-frontend:
+  image: node:20
+  stage: prepare
+  script:
+    - cd frontend
+    - npm ci
+  artifacts:
+    paths:
+      - frontend/node_modules/
+    expire_in: 1h
+  only:
+    - branches
+    - merge_requests
+
+# ───────────────────────────────────────────────
+# Lint
+# ───────────────────────────────────────────────
+lint-backend:
+  image: node:20
+  stage: lint
+  script:
+    - cd backend
+    - npm ci
+    - npm run lint
+  only:
+    - branches
+    - merge_requests
+
+lint-frontend:
+  image: node:20
+  stage: lint
+  script:
+    - cd frontend
+    - npm ci
+    - npm run lint
+  only:
+    - branches
+    - merge_requests
+
+# ───────────────────────────────────────────────
+# Test
+# ───────────────────────────────────────────────
+test-backend:
+  image: node:20
+  stage: test
+  script:
+    - cd backend
+    - npm ci
+    - npm test
+  only:
+    - branches
+    - merge_requests
+
+test-frontend:
+  image: node:20
+  stage: test
+  script:
+    - cd frontend
+    - npm ci
+    - npm test -- --watchAll=false --coverage
+  only:
+    - branches
+    - merge_requests
+
+# ───────────────────────────────────────────────
+# Build
+# ───────────────────────────────────────────────
+build-frontend:
+  image: node:20
+  stage: build
+  script:
+    - cd frontend
+    - npm ci
+    - npm run build
+  artifacts:
+    paths:
+      - frontend/build
+    expire_in: 1h
+  only:
+    - branches
+    - merge_requests
+
+build-backend:
+  image: node:20
+  stage: build
+  script:
+    - cd backend
+    - npm ci
+    - npm run build || true
+  artifacts:
+    paths:
+      - backend/dist
+    expire_in: 1h
+  only:
+    - branches
+    - merge_requests
+
+# ───────────────────────────────────────────────
+# Docker container build + push
+# ───────────────────────────────────────────────
+# ───────────────────────────────────────────────
+# Docker container build + push (BACKEND ONLY)
+# ───────────────────────────────────────────────
+container_build:
+  image: docker:24
+  services:
+    - docker:24-dind
+  stage: container_build
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - echo "Logging into GitLab registry using CI_TOKEN"
+    - echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin "$CI_REGISTRY"
+  script:
+    # Build backend image
+    - docker build -t $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA -f backend/Dockerfile ./backend
+
+    # Push backend image
+    - docker push $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA
+
+    # If pushing to main, also tag as :latest
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "main" ]; then
+        docker tag $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA $CI_REGISTRY_IMAGE/backend:latest
+        docker push $CI_REGISTRY_IMAGE/backend:latest
+      fi
+  only:
+    - branches
+    - merge_requests
+
+
+# ───────────────────────────────────────────────
+# Review app placeholder
+# ───────────────────────────────────────────────
+review_app:
+  stage: review
+  image: alpine:latest
+  script:
+    - echo "Review app placeholder. Review apps not enabled yet."
+  only:
+    - merge_requests
+  when: manual
+  allow_failure: true
+
+# ───────────────────────────────────────────────
+# SAFE DEPLOY JOB
+# Deployment disabled unless ENABLE_DEPLOY=true
+# ───────────────────────────────────────────────
+deploy_vps:
+  image: alpine:latest
+  stage: deploy
+  before_script:
+    - apk add --no-cache openssh-client rsync bash
+  variables:
+    DEPLOY_DIR: "${DEPLOY_DIR:-/srv/focusflow}"
+    SSH_PORT: "${SSH_PORT:-22}"
+  script:
+    - |
+      if [ "${ENABLE_DEPLOY:-}" != "true" ]; then
+        echo "🚫 Deployment is disabled for submission."
+        echo "➡ To enable, set ENABLE_DEPLOY=true in CI/CD Variables."
+        exit 0
+      fi
+
+    - echo "Preparing deployment files..."
+    - TMPDIR="$(mktemp -d)"
+    - cp docker-compose.prod.yml "$TMPDIR/docker-compose.prod.yml"
+    - cp scripts/remote/deploy.sh "$TMPDIR/deploy.sh"
+
+    - if [ -n "${ENV_PRODUCTION_CONTENT:-}" ]; then echo "$ENV_PRODUCTION_CONTENT" > "$TMPDIR/.env.production"; fi
+
+    - mkdir -p ~/.ssh
+    - echo "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+    - chmod 600 ~/.ssh/known_hosts
+    - echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+
+    - rsync -avz -e "ssh -i ~/.ssh/id_rsa -p ${SSH_PORT}" "$TMPDIR/" "${SSH_USER}@${SSH_HOST}:${DEPLOY_DIR}"
+    - ssh -i ~/.ssh/id_rsa -p ${SSH_PORT} ${SSH_USER}@${SSH_HOST} \
+        "bash ${DEPLOY_DIR}/deploy.sh ${CI_COMMIT_SHA} ${CI_REGISTRY} ${CI_REGISTRY_USER:-} ${CI_REGISTRY_PASSWORD:-} ${DEPLOY_DIR}"
+
+  only:
+    - main
+  when: manual
+  environment:
+    name: production

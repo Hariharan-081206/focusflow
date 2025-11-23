@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: focusflow-redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: focusflow-redis
+  template:
+    metadata:
+      labels:
+        app: focusflow-redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:7
+          ports:
+            - containerPort: 6379
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: focusflow-redis
+spec:
+  selector:
+    app: focusflow-redis
+  ports:
+    - port: 6379
+      targetPort: 6379

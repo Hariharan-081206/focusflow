@@ -1,0 +1,44 @@
+# Lint, test and build jobs for backend & frontend
+lint-backend:
+  <<: *default_job
+  stage: lint
+  script:
+    - cd backend
+    - npm ci
+    - npm run lint
+  only:
+    - branches
+    - merge_requests
+
+lint-frontend:
+  <<: *default_job
+  stage: lint
+  script:
+    - cd frontend
+    - npm ci
+    - npm run lint
+  only:
+    - branches
+    - merge_requests
+
+test-backend:
+  <<: *default_job
+  stage: test
+  script:
+    - cd backend
+    - npm ci
+    - npm test
+  artifacts:
+    when: always
+    expire_in: 1h
+
+test-frontend:
+  <<: *default_job
+  stage: test
+  script:
+    - cd frontend
+    - npm ci
+    - npm test -- --watchAll=false --coverage
+  artifacts:
+    when: always
+    expire_in: 1h

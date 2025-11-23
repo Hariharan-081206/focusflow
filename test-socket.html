@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FocusFlow — Socket Test Dashboard</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial; margin: 16px; background:#0f172a; color:#e6eef8 }
+    .container{max-width:1000px;margin:0 auto}
+    h1{font-size:20px;margin-bottom:8px}
+    .row{display:flex;gap:8px;align-items:center;margin:8px 0}
+    .col{display:flex;flex-direction:column;gap:6px}
+    input, select, button, textarea {padding:8px;border-radius:6px;border:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.02);color:#e6eef8}
+    button{cursor:pointer}
+    .log{height:360px;overflow:auto;background:#020617;padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.04)}
+    .status{display:inline-block;padding:4px 8px;border-radius:6px}
+    .green{background:#052e14;color:#8ef0a4}
+    .red{background:#3a0a0a;color:#ffb3b3}
+    .gray{background:#263044;color:#b9c6d9}
+    .small{font-size:13px;color:#b9c6d9}
+    label{font-size:13px;color:#b9c6d9}
+    .controls{display:flex;flex-wrap:wrap;gap:8px}
+    pre{white-space:pre-wrap;color:#dbeafe}
+    .image-ref{max-width:240px;border-radius:6px;border:1px solid rgba(255,255,255,0.04)}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>FocusFlow — Socket Test Dashboard</h1>
+    <div class="row">
+      <div class="col" style="flex:1">
+        <div class="small">Server URL</div>
+        <input id="serverUrl" value="http://localhost:5000" />
+      </div>
+      <div class="col" style="width:220px">
+        <div class="small">Namespace / Path (optional)</div>
+        <input id="path" placeholder="/socket.io (default)" />
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:8px">
+        <button id="connectBtn">Connect</button>
+        <span id="connStatus" class="status gray">disconnected</span>
+      </div>
+    </div>
+
+    <div class="row">
+      <div style="flex:1">
+        <label class="small">Room ID</label>
+        <input id="roomId" value="1234" />
+      </div>
+      <div style="width:160px">
+        <label class="small">User ID</label>
+        <input id="userId" value="hari" />
+      </div>
+      <div style="width:160px">
+        <label class="small">Mode</label>
+        <select id="mode"><option value="work">work</option><option value="short_break">short_break</option><option value="long_break">long_break</option></select>
+      </div>
+    </div>
+
+    <div class="row controls">
+      <button id="joinBtn">Join Room</button>
+      <button id="leaveBtn">Leave Room</button>
+      <button id="startBtn">Start Timer</button>
+      <button id="pauseBtn">Pause</button>
+      <button id="resumeBtn">Resume</button>
+      <button id="stopBtn">Stop</button>
+      <button id="finishBtn">Finish (force)</button>
+    </div>
+
+    <div style="margin-top:12px;display:flex;gap:12px">
+      <div style="flex:2">
+        <div class="small">Chat Message</div>
+        <div style="display:flex;gap:8px;margin-top:6px">
+          <input id="chatMsg" style="flex:1" placeholder="Type chat message here" />
+          <button id="sendChatBtn">Send</button>
+        </div>
+        <div style="margin-top:12px">
+          <div class="small">Logs</div>
+          <div id="log" class="log"></div>
+        </div>
+      </div>
+
+      <div style="flex:1">
+        <div class="small">Current State (latest)</div>
+        <pre id="stateOut">-</pre>
+
+        <div style="margin-top:12px">
+          <div class="small">Reference Screenshot</div>
+          <!-- local file reference from session (will be transformed by the environment) -->
+          <img class="image-ref" src="/mnt/data/17a5ddc0-ceaa-4dc3-b990-d379a9161141.png" alt="screenshot reference" />
+          <div class="small" style="margin-top:6px">(Local path shown above — your environment may transform it to a URL)</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px" class="small">Tip: open the browser console to see socket.debug logs</div>
+  </div>
+
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script>
+    let socket = null;
+    const logEl = document.getElementById('log');
+    const stateEl = document.getElementById('stateOut');
+    const connStatus = document.getElementById('connStatus');
+
+    function addLog(type, msg){
+      const ts = new Date().toLocaleTimeString();
+      const el = document.createElement('div');
+      el.innerHTML = `<strong>[${ts}]</strong> <span class="small"><em>${type}</em></span> ${typeof msg === 'object' ? JSON.stringify(msg) : msg}`;
+      logEl.prepend(el);
+    }
+
+    function setStatus(connected){
+      if(connected){ connStatus.className = 'status green'; connStatus.textContent = 'connected'; }
+      else { connStatus.className = 'status red'; connStatus.textContent = 'disconnected'; }
+    }
+
+    document.getElementById('connectBtn').addEventListener('click', () => {
+      const base = document.getElementById('serverUrl').value.trim() || 'http://localhost:5000';
+      const path = (document.getElementById('path').value || '/socket.io').trim();
+      if(socket && socket.connected) { addLog('info','already connected'); return; }
+      addLog('info','connecting to '+base+' (path='+path+')');
+      socket = io(base, { path, transports: ['websocket'] });
+
+      socket.on('connect', () => { addLog('connect','socket connected: '+socket.id); setStatus(true); });
+      socket.on('disconnect', (r) => { addLog('disconnect', r); setStatus(false); });
+      socket.on('connect_error', (err) => { addLog('error', 'connect_error: '+err.message); console.error(err); });
+
+      socket.on('room:joined', (d) => { addLog('room:joined', d); stateEl.textContent = JSON.stringify(d.state, null, 2); });
+      socket.on('room:stateUpdated', (d) => { addLog('room:stateUpdated', d); stateEl.textContent = JSON.stringify(d.state, null, 2); });
+      socket.on('room:cycleTransition', (d) => { addLog('room:cycleTransition', d); stateEl.textContent = JSON.stringify(d.state, null, 2); });
+      socket.on('room:chatMessage', (d) => { addLog('room:chatMessage', d); });
+      socket.on('room:ok', (d) => { addLog('room:ok', d); });
+      socket.on('room:error', (d) => { addLog('room:error', d); });
+      socket.onAny((ev, ...args) => { console.log('evt', ev, args); });
+    });
+
+    document.getElementById('joinBtn').addEventListener('click', () => {
+      const roomId = document.getElementById('roomId').value.trim();
+      if(!socket) return addLog('error', 'socket not connected');
+      socket.emit('joinRoom', roomId);
+      addLog('emit','joinRoom '+roomId);
+    });
+
+    document.getElementById('leaveBtn').addEventListener('click', () => {
+      const roomId = document.getElementById('roomId').value.trim();
+      if(!socket) return addLog('error','socket not connected');
+      socket.emit('leaveRoom', roomId);
+      addLog('emit','leaveRoom '+roomId);
+    });
+
+    document.getElementById('startBtn').addEventListener('click', () => {
+      const roomId = document.getElementById('roomId').value.trim();
+      const userId = document.getElementById('userId').value.trim();
+      const mode = document.getElementById('mode').value;
+      if(!socket) return addLog('error','socket not connected');
+      socket.emit('room:startTimer', { roomId, userId, mode });
+      addLog('emit','room:startTimer');
+    });
+
+    document.getElementById('pauseBtn').addEventListener('click', () => {
+      const roomId = document.getElementById('roomId').value.trim();
+      const userId = document.getElementById('userId').value.trim();
+      if(!socket) return addLog('error','socket not connected');
+      socket.emit('room:pauseTimer', { roomId, userId });
+      addLog('emit','room:pauseTimer');
+    });
+
+    document.getElementById('resumeBtn').addEventListener('click', () => {
+      const roomId = document.getElementById('roomId').value.trim();
+      const userId = document.getElementById('userId').value.trim();
+      if(!socket) return addLog('error','socket not connected');
+      socket.emit('room:resumeTimer', { roomId, userId });
+      addLog('emit','room:resumeTimer');
+    });
+
+    document.getElementById('stopBtn').addEventListener('click', () => {
+      const roomId = document.getElementById('roomId').value.trim();
+      if(!socket) return addLog('error','socket not connected');
+      socket.emit('room:stopTimer', { roomId });
+      addLog('emit','room:stopTimer');
+    });
+
+    document.getElementById('finishBtn').addEventListener('click', () => {
+      const roomId = document.getElementById('roomId').value.trim();
+      if(!socket) return addLog('error','socket not connected');
+      socket.emit('room:timerFinished', { roomId });
+      addLog('emit','room:timerFinished');
+    });
+
+    document.getElementById('sendChatBtn').addEventListener('click', () => {
+      const roomId = document.getElementById('roomId').value.trim();
+      const msg = document.getElementById('chatMsg').value.trim();
+      if(!socket) return addLog('error','socket not connected');
+      const payload = { roomId, messageObj: { user: document.getElementById('userId').value || 'guest', msg } };
+      socket.emit('room:updateState', payload);
+      addLog('emit','room:updateState '+JSON.stringify(payload));
+    });
+
+    // helpers
+    window.__focusflow_socket = () => socket;
+  </script>
+</body>
+</html>

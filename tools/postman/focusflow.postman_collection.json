@@ -1,0 +1,24 @@
+{
+  "info": {
+    "name": "FocusFlow API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "http://localhost:5000/health", "protocol": "http", "host": ["localhost"], "port": "5000", "path": ["health"] }
+      }
+    },
+    {
+      "name": "Get Room",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "http://localhost:5000/rooms/demo1", "protocol": "http", "host": ["localhost"], "port": "5000", "path": ["rooms","demo1"] }
+      }
+    }
+  ]
+}

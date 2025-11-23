@@ -1,0 +1,50 @@
+version: "3.8"
+services:
+  mongo:
+    image: mongo:6
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - focusnet
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1"]
+    networks:
+      - focusnet
+
+  backend:
+    build: ./backend
+    environment:
+      - NODE_ENV=development
+      - MONGO_URI=mongodb://mongo:27017/focusflow
+      - REDIS_URL=redis://redis:6379
+    ports:
+      - "5000:5000"
+    depends_on:
+      - mongo
+      - redis
+    networks:
+      - focusnet
+    volumes:
+      - ./backend:/app:delegated
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - focusnet
+    volumes:
+      - ./frontend:/app:delegated
+
+volumes:
+  mongo-data:
+
+networks:
+  focusnet:
+    driver: bridge
